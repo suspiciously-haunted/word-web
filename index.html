@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Word Web</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fff; font-family: Georgia, serif; color: #000; overflow: hidden; }
+  header { position: fixed; top: 0; left: 0; right: 0; z-index: 10; background: #fff; border-bottom: 1px solid #eee; padding: 10px 16px; display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0 12px 0 0; }
+  .tab { border: 1px solid #ddd; background: #fff; padding: 6px 12px; border-radius: 16px; cursor: pointer; font: inherit; font-size: 14px; }
+  .tab.active { background: #222; color: #fff; border-color: #222; }
+  #dice { margin-left: auto; font-size: 22px; background: #fff; border: 1px solid #ddd; border-radius: 8px; width: 40px; height: 36px; cursor: pointer; padding: 0; }
+  #dice:hover { background: #f4f4f4; }
+  #search { padding: 6px 10px; border: 1px solid #ddd; border-radius: 6px; font: inherit; font-size: 14px; width: 180px; }
+  #stage { position: absolute; inset: 0; cursor: grab; }
+  #stage.dragging { cursor: grabbing; }
+  #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
+    svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+  polyline { fill: none; stroke: #ccc; stroke-width: .7; }
+  polyline.hl { stroke: #888; stroke-width: 1.1; }
+  .node { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #fff; border: 3px solid; border-radius: 8px; padding: 5px 10px; text-align: center; cursor: pointer; white-space: nowrap;  user-select: none; }
+  .node .w { font-size: 16px; }
+  .node .l { font-size: 10px; color: #888; font-family: system-ui, sans-serif; }
+  .node.en .w { font-weight: bold; }
+  .node:hover, .node.sel { box-shadow: 0 2px 10px rgba(0,0,0,.2); }
+  .node.sel { outline: 2px solid #222; outline-offset: 2px; }
+  #tip { position: fixed; z-index: 20; pointer-events: none; background: #222; color: #fff; padding: 6px 10px; border-radius: 6px; font-size: 13px; max-width: 260px; display: none; font-family: system-ui, sans-serif; }
+  #panel { position: fixed; right: 16px; top: 70px; width: 280px; z-index: 10; background: #fff; border: 1px solid #ddd; border-radius: 10px; padding: 14px; display: none; font-family: system-ui, sans-serif; font-size: 14px; box-shadow: 0 4px 20px rgba(0,0,0,.08); }
+  #panel h2 { font-family: Georgia, serif; margin: 0 0 4px; }
+  #panel .lang { font-size: 12px; font-weight: bold; margin-bottom: 8px; }
+  #panel .sec { margin-top: 10px; font-size: 12px; color: #888; }
+  .chip { display: inline-block; margin: 4px 4px 0 0; padding: 3px 8px; border: 2px solid; border-radius: 6px; cursor: pointer; font-family: Georgia, serif; }
+  .chip small { color: #999; }
+  #legend { position: fixed; left: 16px; top: 64px; z-index: 10; background: rgba(255,255,255,.95); border: 1px solid #eee; border-radius: 8px; padding: 8px 12px; font-family: system-ui, sans-serif; font-size: 12px; display: grid; grid-template-columns: repeat(2, auto); gap: 3px 14px; }
+  #legend span { display: inline-block; width: 12px; height: 12px; border: 3px solid; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+  #hint { position: fixed; right: 16px; bottom: 16px; font: 12px system-ui, sans-serif; color: #999; }
+</style>
+</head>
+<body>
+<header><h1>Word Web</h1><button id="dice" title="Random word">🎲</button><input id="search" placeholder="Find a word…" list="words"><datalist id="words"></datalist></header>
+<div id="stage"><svg id="edges" width="100%" height="100%"></svg><div id="nodes"></div></div>
+<div id="tip"></div>
+<div id="panel"></div>
+<div id="legend"></div>
+<div id="hint">drag to rotate · shift-drag to pan · scroll to zoom · click a word to explore</div>
+
+<script>
+const COLOURS = {
+  "English": "#0891b2",
+  "Proto-Indo-European": "#7c3aed", "Sanskrit": "#d97706", "Greek": "#2563eb", "Latin": "#dc2626",
+  "Proto-Germanic": "#15803d", "Old English": "#84cc16", "Old French": "#db2777", "French": "#f472b6",
+  "Italian": "#92400e", "Arabic": "#0d9488", "Turkish": "#ea580c", "Proto-Slavic": "#64748b", "Russian": "#334155",
+  "Czech": "#6366f1", "Middle Dutch": "#fb923c",
+  "Middle Chinese": "#7f1d1d", "Mandarin": "#f87171", "Cantonese": "#fdba74", "Japanese": "#d946ef", "Korean": "#3f6212", "Malay": "#a8a29e", "Portuguese": "#57534e", "Old Norse": "#1e3a8a", "Persian": "#a21caf", "Avestan": "#701a75", "Hindi": "#facc15", "Hokkien": "#e11d48", "Nahuatl": "#4d7c0f", "Spanish": "#f59e0b"
+};
+
+// [word, language, definition, [parents]]
+const WEBS = {
+
+
+
+};
+
+// build lookup
+const ALL = {};
+for (const list of Object.values(WEBS))
+  for (const [w, lang, def, parents] of list) ALL[w] = { w, lang, def, parents, kids: [] };
+for (const n of Object.values(ALL)) n.parents.forEach(p => ALL[p] && ALL[p].kids.push(n.w));
+const colourOf = n => COLOURS[n.lang];
+const langLabel = n => n.lang === "English" && ALL[n.parents[0]] ? "English ← " + ALL[n.parents[0]].lang : n.lang;
+
+// 3D force layout, derivation depth pulls downward
+const names = Object.keys(ALL), depth = {};
+const dep = w => depth[w] ?? (depth[w] = Math.max(0, ...ALL[w].parents.filter(p => ALL[p]).map(p => dep(p) + 1)));
+names.forEach(dep);
+let seed = 7; const rnd = () => (seed = seed * 16807 % 2147483647) / 2147483647 - .5;
+const pos = {};
+const R = 34 * Math.sqrt(names.length);
+names.forEach(w => pos[w] = { x: rnd() * 900, y: rnd() * 900, z: rnd() * 900, vx: 0, vy: 0, vz: 0 });
+const AGE = { "Proto-Indo-European": 230, "Proto-Germanic": 170, "Proto-Slavic": 170, "Sanskrit": 170, "Avestan": 170, "Greek": 140, "Latin": 140,
+  "Old English": 100, "Old French": 100, "Old Norse": 100, "Persian": 110, "Arabic": 120, "Nahuatl": 110, "Hokkien": 110 };
+const linkLen = p => AGE[ALL[p].lang] ?? 75;
+const EA = new Set(["Middle Chinese", "Mandarin", "Cantonese", "Hokkien", "Japanese", "Korean"]);
+const eastern = w => !!ALL[w] && EA.has(ALL[w].lang) || (ALL[w].parents.length > 0 && ALL[w].parents.some(eastern));
+const eastSet = new Set(names.filter(eastern));
+const edges = [];
+names.forEach(w => ALL[w].parents.forEach(p => ALL[p] && edges.push([p, w])));
+for (let it = 0; it < 500; it++) {
+  const t = 1 - it / 500;
+  for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+    const a = pos[names[i]], b = pos[names[j]];
+    const dx = a.x - b.x, dy = a.y - b.y, dz = a.z - b.z, d2 = dx * dx + dy * dy + dz * dz + 1, d = Math.sqrt(d2), f = 14000 / d2 / d;
+    a.vx += f * dx; a.vy += f * dy; a.vz += f * dz; b.vx -= f * dx; b.vy -= f * dy; b.vz -= f * dz;
+  }
+  for (const [p, c] of edges) {
+    const a = pos[p], b = pos[c], dx = b.x - a.x, dy = b.y - a.y, dz = b.z - a.z, d = Math.hypot(dx, dy, dz) + .01, f = (d - linkLen(p)) * .05 / d;
+    a.vx += f * dx; a.vy += f * dy; a.vz += f * dz; b.vx -= f * dx; b.vy -= f * dy; b.vz -= f * dz;
+  }
+  for (const w of names) {
+    const p = pos[w];
+    p.vx -= (p.x - (eastSet.has(w) ? 1100 : 0)) * .004; p.vy -= p.y * .004; p.vz -= p.z * .004;
+    for (const k of ["x", "y", "z"]) { p[k] += Math.max(-30, Math.min(30, p["v" + k])) * t; p["v" + k] *= .5; }
+  }
+}
+names.forEach(w => pos[w].x *= 1.8);
+const midY = names.reduce((s, w) => s + pos[w].y, 0) / names.length;
+names.forEach(w => pos[w].y -= midY);
+
+// DOM
+const stage = document.getElementById("stage"), svg = document.getElementById("edges"), nodesEl = document.getElementById("nodes");
+const tip = document.getElementById("tip"), panel = document.getElementById("panel");
+svg.innerHTML = `<defs><marker id="arr" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="10" markerHeight="10" markerUnits="userSpaceOnUse" orient="auto"><path d="M2,1L8,5L2,9" fill="none" stroke="#999" stroke-width="1"/></marker></defs>`;
+const els = {};
+for (const w of names) {
+  const n = ALL[w], el = document.createElement("div");
+  el.className = "node" + (n.lang === "English" ? " en" : "");
+  el.style.borderColor = colourOf(n);
+  el.innerHTML = `<div class="w">${w}</div>`;
+  el.onmouseenter = () => { tip.innerHTML = `<b>${w}</b> (${langLabel(n)})<br>${n.def}`; tip.style.display = "block"; };
+  el.onmousemove = e => { tip.style.left = e.clientX + 14 + "px"; tip.style.top = e.clientY + 14 + "px"; };
+  el.onmouseleave = () => tip.style.display = "none";
+  el.onmousedown = e => e.stopPropagation();
+  el.onclick = e => { e.stopPropagation(); select(w); };
+  nodesEl.appendChild(el); els[w] = el;
+}
+const size = {}; names.forEach(w => size[w] = { w: els[w].offsetWidth, h: els[w].offsetHeight });
+const lines = edges.map(([p, c]) => {
+  const l = document.createElementNS("http://www.w3.org/2000/svg", "polyline");
+  svg.appendChild(l); l.setAttribute("marker-mid", "url(#arr)"); return { l, p, c };
+});
+
+// camera
+const cam = { yaw: 0, pitch: 0, k: .6, panX: 0, panY: 0 };
+let target = null, selected = null, fam = null, lastInteract = 0;
+const F = 2.5 * Math.max(...names.map(w => Math.hypot(pos[w].x, pos[w].y, pos[w].z))) + 300;
+function frame() {
+  if (target) {
+    let dy = target.yaw - cam.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    cam.yaw += dy * .08; cam.pitch += (target.pitch - cam.pitch) * .08; cam.k += (target.k - cam.k) * .08;
+  }
+  const cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const P = {};
+  let zmin = Infinity, zmax = -Infinity;
+  for (const w of names) {
+    const { x, y, z } = pos[w];
+    const x1 = x * cy - z * sy, z1 = x * sy + z * cy, y2 = y * cp - z1 * sp, z2 = y * sp + z1 * cp;
+    const s = F / (F + z2) * cam.k;
+    P[w] = { x: x1 * s, y: y2 * s, z: z2, s };
+    zmin = Math.min(zmin, z2); zmax = Math.max(zmax, z2);
+  }
+  if (target) { const p = P[target.w]; cam.panX += (-p.x - 140 - cam.panX) * .08; cam.panY += (-p.y - cam.panY) * .08; }
+  const ox = innerWidth / 2 + cam.panX, oy = innerHeight / 2 + 30 + cam.panY;
+  const op = w => { const zn = (P[w].z - zmin) / (zmax - zmin || 1); return (1 - .85 * zn) * (fam && !fam.has(w) ? .12 : 1); };
+  for (const w of names) {
+    const p = P[w], el = els[w];
+    p.sx = ox + p.x; p.sy = oy + p.y; p.o = op(w);
+    el.style.transform = `translate(${p.sx}px,${p.sy}px) scale(${p.s}) translate(-50%,-50%)`;
+    el.style.opacity = p.o; el.style.zIndex = Math.round(5000 - p.z);
+    el.style.pointerEvents = p.o < .1 ? "none" : "";
+  }
+  for (const { l, p, c } of lines) {
+    const a = P[p], b = P[c], dx = b.sx - a.sx, dy = b.sy - a.sy;
+    const clip = (q, w, sx, sy) => { const t = Math.min((size[w].w * q.s / 2) / Math.abs(sx || 1e-9), (size[w].h * q.s / 2) / Math.abs(sy || 1e-9)); return t < 1 ? t : 1; };
+    const ta = clip(a, p, dx, dy), tb = clip(b, c, dx, dy);
+    const x1 = a.sx + dx * ta, y1 = a.sy + dy * ta, x2 = b.sx - dx * tb, y2 = b.sy - dy * tb;
+    l.setAttribute("points", `${x1},${y1} ${(x1 + x2) / 2},${(y1 + y2) / 2} ${x2},${y2}`);
+    l.style.opacity = Math.min(a.o, b.o);
+    l.classList.toggle("hl", !!fam && fam.has(p) && fam.has(c));
+  }
+  requestAnimationFrame(frame);
+}
+
+function lineage(w) {
+  const set = new Set([w]);
+  const up = x => ALL[x].parents.forEach(p => ALL[p] && !set.has(p) && (set.add(p), up(p)));
+  const down = x => ALL[x].kids.forEach(k => !set.has(k) && (set.add(k), down(k)));
+  up(w); down(w); return set;
+}
+
+function select(w) {
+  const n = ALL[w];
+  selected = w; fam = lineage(w);
+  Object.entries(els).forEach(([k, el]) => el.classList.toggle("sel", k === w));
+  const chip = x => `<span class="chip" style="border-color:${colourOf(ALL[x])}" data-w="${x}">${x}</span>`;
+  panel.innerHTML = `<h2>${w}</h2><div class="lang" style="color:${colourOf(n)}">${langLabel(n)}</div><div>${n.def}</div>`
+    + (n.parents.length ? `<div class="sec">Comes from</div>${n.parents.filter(p => ALL[p]).map(chip).join("")}` : "")
+    + (n.kids.length ? `<div class="sec">Gave rise to</div>${n.kids.map(chip).join("")}` : "");
+  panel.querySelectorAll(".chip").forEach(c => c.onclick = () => select(c.dataset.w));
+  panel.style.display = "block";
+  const p = pos[w];
+  target = { w, yaw: Math.atan2(-p.x, -p.z), pitch: Math.max(-1.1, Math.min(1.1, Math.atan2(-p.y, Math.hypot(p.x, p.z)))), k: Math.max(cam.k, 1) };
+}
+
+function clearSel() {
+  selected = fam = target = null; panel.style.display = "none";
+  Object.values(els).forEach(el => el.classList.remove("sel"));
+}
+
+// rotate / pan / zoom
+let drag = null;
+stage.onmousedown = e => { drag = { x: e.clientX, y: e.clientY, moved: false, shift: e.shiftKey }; stage.classList.add("dragging"); };
+addEventListener("mousemove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; target = null; }
+  if (drag.shift) { cam.panX += dx; cam.panY += dy; }
+  else { cam.yaw -= dx * .006; cam.pitch = Math.max(-1.1, Math.min(1.1, cam.pitch + dy * .006)); }
+  drag.x = e.clientX; drag.y = e.clientY; lastInteract = Date.now();
+});
+addEventListener("mouseup", e => { if (drag && !drag.moved && !e.target.closest(".node")) clearSel(); drag = null; stage.classList.remove("dragging"); });
+stage.addEventListener("wheel", e => {
+  e.preventDefault(); if (target) target.k = null, target = null;
+  cam.k = Math.min(3, Math.max(.2, cam.k * Math.exp(-e.deltaY * .0015))); lastInteract = Date.now();
+}, { passive: false });
+
+// legend, search
+document.getElementById("legend").innerHTML = Object.entries(COLOURS).map(([l, c]) => `<div><span style="border-color:${c}"></span>${l}</div>`).join("");
+document.getElementById("words").innerHTML = names.slice().sort().map(w => `<option value="${w}">`).join("");
+const search = document.getElementById("search");
+search.onchange = () => { if (ALL[search.value]) { select(search.value); search.value = ""; } };
+
+document.getElementById("dice").onclick = () => {
+  const pool = names.filter(w => w !== selected);
+  select(pool[Math.floor(Math.random() * pool.length)]);
+};
+
+frame();
+</script>
+</body>
+</html>
